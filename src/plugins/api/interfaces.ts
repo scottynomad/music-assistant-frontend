@@ -1569,6 +1569,8 @@ export interface StreamMetadata {
   album: string | null;
   image_url: string | null;
   duration: number | null;
+  // what the stream says about what it plays, such as the show or a DJ's notes
+  description: string | null;
   uri: string | null;
 }
 

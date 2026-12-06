@@ -7,6 +7,7 @@ import QueueBookmarkRow from "@/layouts/default/PlayerOSD/QueueBookmarkRow.vue";
 import RepeatBtn from "@/layouts/default/PlayerOSD/PlayerControlBtn/RepeatBtn.vue";
 import ShuffleBtn from "@/layouts/default/PlayerOSD/PlayerControlBtn/ShuffleBtn.vue";
 import SkipBtn from "@/layouts/default/PlayerOSD/PlayerControlBtn/SkipBtn.vue";
+import StreamNotes from "@/layouts/default/PlayerOSD/StreamNotes.vue";
 import type { MusicAssistantApi } from "@/plugins/api";
 import {
   MediaType,
@@ -214,7 +215,11 @@ interface TestStore {
       metadata?: { chapters?: Chapter[]; has_transcript?: boolean | null };
       provider_mappings?: { provider_instance: string; item_id: string }[];
     };
-    streamdetails?: { provider: string; item_id: string };
+    streamdetails?: {
+      provider: string;
+      item_id: string;
+      stream_metadata?: { title: string; description: string | null } | null;
+    };
   };
   showFullscreenPlayer: boolean;
   showPlayersMenu: boolean;
@@ -718,6 +723,84 @@ describe("PlayerFullscreen transcript", () => {
 
       expect(offset.value).toBe(-30);
     });
+  });
+});
+
+describe("PlayerFullscreen stream notes", () => {
+  const NOTES = "Variety Mix with Troy Nelson\n\nRecorded live at KEXP.";
+
+  /** Open the fullscreen player on media whose stream sends the given notes. */
+  async function openStream(
+    mediaType: MediaType,
+    notes: string | null,
+  ): Promise<void> {
+    await seedPlayingQueue();
+    const { store } = await import("@/plugins/store");
+    const testStore = store as unknown as TestStore;
+    testStore.curQueueItem = {
+      queue_item_id: "item-1",
+      media_item: {
+        item_id: "kexp",
+        provider: "kexp--1",
+        media_type: mediaType,
+        metadata: { has_transcript: null },
+      },
+      streamdetails: {
+        provider: "kexp--1",
+        item_id: "kexp",
+        stream_metadata: { title: "Put It in the Air", description: notes },
+      },
+    };
+    testStore.showFullscreenPlayer = true;
+
+    wrapper = shallowMount(PlayerFullscreen, {
+      props: { colorPalette: EMPTY_COLOR_PALETTE },
+      global: {
+        mocks: { $vuetify: { display: { height: 900, mdAndUp: true } } },
+        stubs: {
+          "v-dialog": { template: "<div><slot /></div>" },
+          "v-card": { template: "<div><slot /></div>" },
+        },
+      },
+    });
+    await nextTick();
+    await nextTick();
+  }
+
+  /** The panel state the header button follows, and the panel toggle it drives. */
+  function panel(): { lyricsState: string; showLyrics: boolean } {
+    return wrapper!.vm as unknown as {
+      lyricsState: string;
+      showLyrics: boolean;
+    };
+  }
+
+  it("shows a station's notes in the panel, without the lyrics clock", async () => {
+    await openStream(MediaType.RADIO, NOTES);
+    expect(panel().lyricsState).toBe("available");
+
+    panel().showLyrics = true;
+    await nextTick();
+
+    expect(wrapper!.findComponent(StreamNotes).props("notes")).toBe(NOTES);
+    expect(wrapper!.findComponent(LyricsViewer).exists()).toBe(false);
+    expect(pendingFrames.size).toBe(0);
+  });
+
+  it("shows the notes of an episode's stream instead of asking for a transcript", async () => {
+    const api = (await import("@/plugins/api")).default;
+    const testApi = api as unknown as TestApi;
+
+    await openStream(MediaType.PODCAST_EPISODE, NOTES);
+
+    expect(panel().lyricsState).toBe("available");
+    expect(testApi.getPodcastEpisodeTranscript).not.toHaveBeenCalled();
+  });
+
+  it("offers no panel for a station without notes", async () => {
+    await openStream(MediaType.RADIO, null);
+
+    expect(panel().lyricsState).toBe("none");
   });
 });
 

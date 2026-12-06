@@ -70,7 +70,8 @@
             :aria-label="panelLabel"
             @click="emit('toggle-lyrics')"
           >
-            <MicVocal :class="{ 'mic-singing': lyricsActive }" />
+            <NotebookText v-if="showsStreamNotes" />
+            <MicVocal v-else :class="{ 'mic-singing': lyricsActive }" />
             <span v-if="showLabel">{{ panelLabel }}</span>
           </Button>
         </TooltipTrigger>
@@ -287,6 +288,7 @@ import UnavailableControlButton from "@/layouts/default/PlayerOSD/UnavailableCon
 import { useQueueModes } from "@/layouts/default/PlayerOSD/useQueueModes";
 import { useActiveAudioPath } from "@/composables/useActiveAudioPath";
 import { useAudioOverlay } from "@/composables/useAudioOverlay";
+import { useStreamNotes } from "@/composables/useStreamNotes";
 import api from "@/plugins/api";
 import {
   isQueueInfiniteStream,
@@ -295,7 +297,14 @@ import {
 import { MediaType, PlayerType } from "@/plugins/api/interfaces";
 import { $t } from "@/plugins/i18n";
 import { store } from "@/plugins/store";
-import { AudioLines, Captions, Link2, MicVocal, Unlink2 } from "@lucide/vue";
+import {
+  AudioLines,
+  Captions,
+  Link2,
+  MicVocal,
+  NotebookText,
+  Unlink2,
+} from "@lucide/vue";
 import { computed } from "vue";
 
 const props = defineProps<{
@@ -309,17 +318,28 @@ const emit = defineEmits<{
   (e: "toggle-transcript-sync"): void;
 }>();
 
-// The same panel shows lyrics for a track and a transcript for a podcast episode.
+// The same panel shows lyrics for a track and a transcript for a podcast episode,
+// or in place of either the notes a stream sends on what it plays.
+const { streamNotes } = useStreamNotes();
+const showsStreamNotes = computed(() => !!streamNotes.value);
+
 const showsTranscript = computed(
   () =>
+    !showsStreamNotes.value &&
     store.curQueueItem?.media_item?.media_type === MediaType.PODCAST_EPISODE,
 );
 
-const panelLabel = computed(() =>
-  showsTranscript.value ? $t("transcript") : $t("lyrics"),
-);
+const panelLabel = computed(() => {
+  if (showsStreamNotes.value) return $t("stream_notes");
+  return showsTranscript.value ? $t("transcript") : $t("lyrics");
+});
 
 const panelToggleTooltip = computed(() => {
+  if (showsStreamNotes.value) {
+    return props.lyricsActive
+      ? $t("stream_notes_hide")
+      : $t("stream_notes_show");
+  }
   if (showsTranscript.value) {
     return props.lyricsActive ? $t("transcript_hide") : $t("transcript_show");
   }

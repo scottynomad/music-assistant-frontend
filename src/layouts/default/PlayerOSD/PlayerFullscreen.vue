@@ -209,14 +209,20 @@
           </div>
         </div>
 
-        <!-- right column: queue items or lyrics-->
+        <!-- right column: queue items, or lyrics, a transcript or stream notes -->
         <div
           v-if="showRightColumn && store.activePlayerQueue"
           class="main-queue-items"
         >
           <!-- Lyrics view -->
           <div v-if="showLyrics" class="lyrics-wrapper">
+            <StreamNotes
+              v-if="streamNotes"
+              :notes="streamNotes"
+              :text-color="sliderColor"
+            />
             <LyricsViewer
+              v-else
               :media-item="store.curQueueItem?.media_item"
               :position="lyricsElapsedTime"
               :stream-details="store.curQueueItem?.streamdetails"
@@ -525,6 +531,7 @@ import { useLyricsOffset } from "@/composables/lyrics/useLyricsOffset";
 import { useActiveTrackWaveform } from "@/composables/useActiveTrackWaveform";
 import { useCommandCenter } from "@/composables/useCommandCenter";
 import { useShareLinkPreviewMenuItem } from "@/composables/useShareLinkPreviewMenuItem";
+import { useStreamNotes } from "@/composables/useStreamNotes";
 import { setStatusBarColorOverride } from "@/composables/useStatusBarColor";
 import { isDark } from "@/composables/useThemePreference";
 import { useUserPreferences } from "@/composables/userPreferences";
@@ -550,6 +557,7 @@ import PreviousBtn from "@/layouts/default/PlayerOSD/PlayerControlBtn/PreviousBt
 import RepeatBtn from "@/layouts/default/PlayerOSD/PlayerControlBtn/RepeatBtn.vue";
 import ShuffleBtn from "@/layouts/default/PlayerOSD/PlayerControlBtn/ShuffleBtn.vue";
 import SkipBtn from "@/layouts/default/PlayerOSD/PlayerControlBtn/SkipBtn.vue";
+import StreamNotes from "@/layouts/default/PlayerOSD/StreamNotes.vue";
 import NowPlayingSourceBadge from "@/layouts/default/PlayerOSD/NowPlayingSourceBadge.vue";
 import PlayerFullscreenHeaderControls from "@/layouts/default/PlayerOSD/PlayerFullscreenHeaderControls.vue";
 import PlayerVolume from "@/layouts/default/PlayerOSD/PlayerVolume.vue";
@@ -740,7 +748,10 @@ watch(
   },
 );
 
-// A podcast episode shows a transcript in the same panel the lyrics use.
+// A podcast episode shows a transcript in the same panel the lyrics use, and a
+// stream that sends notes on what it plays, such as a radio station, shows those
+// there in place of either.
+const { streamNotes } = useStreamNotes();
 const isEpisode = computed(
   () =>
     store.curQueueItem?.media_item?.media_type === MediaType.PODCAST_EPISODE,
@@ -749,12 +760,14 @@ const isTrack = computed(
   () => store.curQueueItem?.media_item?.media_type === MediaType.TRACK,
 );
 // An episode the provider already marked as having no transcript is skipped
-// outright; null means the provider cannot tell, so we still ask.
+// outright; null means the provider cannot tell, so we still ask. Stream notes
+// need no lookup.
 const hasReadableText = computed(
   () =>
-    isTrack.value ||
-    (isEpisode.value &&
-      store.curQueueItem?.media_item?.metadata?.has_transcript !== false),
+    !streamNotes.value &&
+    (isTrack.value ||
+      (isEpisode.value &&
+        store.curQueueItem?.media_item?.metadata?.has_transcript !== false)),
 );
 
 // Local reactive state for lyrics
@@ -781,6 +794,7 @@ const lyricsState = computed<
   "available" | "loading" | "unavailable-song" | "none"
 >(() => {
   if (!store.curQueueItem) return "none";
+  if (streamNotes.value) return "available";
   // only tracks have lyrics and only podcast episodes have a transcript, so the
   // button is hidden for anything else
   if (!hasReadableText.value) return "none";
@@ -821,11 +835,15 @@ const toggleLyrics = () => {
   showLyrics.value = !showLyrics.value;
 };
 
+// The panel shows stream notes in place of the lyrics viewer, which they don't
+// sync to playback.
+const lyricsViewerOpen = computed(() => showLyrics.value && !streamNotes.value);
+
 // This component stays mounted while the dialog is closed and the lyrics panel
 // keeps its state across open/close, so both are checked: the ~60fps loop only
 // runs while the lyrics viewer it feeds is actually on screen.
 const lyricsVisible = computed(
-  () => store.showFullscreenPlayer && showLyrics.value,
+  () => store.showFullscreenPlayer && lyricsViewerOpen.value,
 );
 const { elapsedTime: lyricsElapsedTime } = useLyricsElapsedTime(lyricsVisible);
 
@@ -1406,7 +1424,7 @@ const openQueueMenu = function (evt: Event) {
   }
   // While lyrics/transcript are open, surface the sync-offset stepper at the
   // top of the overflow menu.
-  if (showLyrics.value) {
+  if (lyricsViewerOpen.value) {
     menuItems.unshift({
       label: isEpisode.value ? "transcript_offset" : "lyrics_offset",
       // markRaw: the menu items land in a reactive array; a bare component

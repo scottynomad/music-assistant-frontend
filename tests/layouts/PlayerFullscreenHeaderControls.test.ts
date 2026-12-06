@@ -5,13 +5,18 @@ import QualityDetailsBtn from "@/components/QualityDetailsBtn.vue";
 import api from "@/plugins/api";
 import {
   CrossfadeMode,
+  MediaType,
   PlayerType,
   type Player,
   type PlayerQueue,
+  type QueueItem,
 } from "@/plugins/api/interfaces";
+import { store } from "@/plugins/store";
+import { NotebookText } from "@lucide/vue";
 import { shallowMount } from "@vue/test-utils";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ref } from "vue";
+import { queueItem } from "../fixtures/queueItem";
 
 // Only what the crossfade and autoplay controls read is mocked; the rest of
 // the header is stubbed out by shallowMount.
@@ -54,8 +59,9 @@ vi.mock("@/layouts/default/PlayerOSD/useQueueModes", () => ({
 // and its explanation are reachable without opening a real tooltip
 const slotStub = { template: "<div><slot /></div>" };
 
-function mountControls() {
+function mountControls(props: Record<string, unknown> = {}) {
   return shallowMount(PlayerFullscreenHeaderControls, {
+    props,
     global: {
       stubs: {
         TooltipProvider: slotStub,
@@ -101,8 +107,25 @@ function findCrossfadeToggle(wrapper: ReturnType<typeof mountControls>) {
   return findToggle(wrapper, "Crossfade");
 }
 
+// the store's current queue item is computed; the mock lets a test set it
+const testStore = store as unknown as { curQueueItem?: QueueItem };
+
+/** Play media of the given type whose stream sends notes on what it plays. */
+function seedStreamNotes(mediaType: MediaType): void {
+  testStore.curQueueItem = queueItem({
+    media_item: { media_type: mediaType } as QueueItem["media_item"],
+    streamdetails: {
+      stream_metadata: {
+        title: "Put It in the Air",
+        description: "Variety Mix with Troy Nelson",
+      },
+    } as QueueItem["streamdetails"],
+  });
+}
+
 describe("PlayerFullscreenHeaderControls", () => {
   beforeEach(() => {
+    testStore.curQueueItem = undefined;
     queue.value = undefined;
     hasActiveAudioPath.value = false;
     autoplayApplicable.value = false;
@@ -277,6 +300,30 @@ describe("PlayerFullscreenHeaderControls", () => {
       expect(lock.props("description")).toBe(
         'Crossfade needs the "Continuous stream" playback method on the player that leads this group. Change it in the settings of that player.',
       );
+    });
+  });
+
+  describe("stream notes", () => {
+    it("offers a station's notes in the panel toggle", async () => {
+      seedStreamNotes(MediaType.RADIO);
+
+      const wrapper = mountControls({ lyricsState: "available" });
+      const toggle = findToggle(wrapper, "Notes");
+
+      expect(toggle).toBeDefined();
+      expect(wrapper.findComponent(NotebookText).exists()).toBe(true);
+      expect(wrapper.text()).toContain("Show the notes on what is playing");
+      await toggle!.trigger("click");
+      expect(wrapper.emitted("toggle-lyrics")).toHaveLength(1);
+    });
+
+    it("offers an episode's stream notes in place of its transcript", () => {
+      seedStreamNotes(MediaType.PODCAST_EPISODE);
+
+      const wrapper = mountControls({ lyricsState: "available" });
+
+      expect(findToggle(wrapper, "Notes")).toBeDefined();
+      expect(findToggle(wrapper, "Transcript")).toBeUndefined();
     });
   });
 });
