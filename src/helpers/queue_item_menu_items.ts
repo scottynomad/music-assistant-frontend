@@ -4,7 +4,7 @@ import {
   radioActionLabelKey,
   radioSupported,
 } from "@/helpers/radio";
-import { useShareLinkPreviewMenuItem } from "@/composables/useShareLinkPreviewMenuItem";
+import { useQueueItemShareMenuItem } from "@/composables/useShareLinkPreviewMenuItem";
 import type { ContextMenuItem } from "@/helpers/context_menu_item";
 import { openExternalItem } from "@/helpers/open_external_item";
 import api from "@/plugins/api";
@@ -44,12 +44,10 @@ export const getQueueItemMenuItems = (
     },
   ];
 
-  // go to this item's radio (a dynamic playlist generated from it as the seed)
   const mediaItem = item.media_item;
-  if (mediaItem) {
-    const sharePreviewItem = useShareLinkPreviewMenuItem(mediaItem);
-    if (sharePreviewItem) menuItems.push(sharePreviewItem);
-  }
+  const sharePreviewItem = useQueueItemShareMenuItem(item);
+  if (sharePreviewItem) menuItems.push(sharePreviewItem);
+  // go to this item's radio (a dynamic playlist generated from it as the seed)
   if (mediaItem && radioSupported(mediaItem)) {
     menuItems.push({
       label: radioActionLabelKey(mediaItem),

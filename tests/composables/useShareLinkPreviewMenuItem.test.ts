@@ -1,9 +1,15 @@
 import { Scope } from "@/plugins/api/interfaces";
-import { useShareLinkPreviewMenuItem } from "@/composables/useShareLinkPreviewMenuItem";
+import {
+  useQueueItemShareMenuItem,
+  useShareLinkPreviewMenuItem,
+} from "@/composables/useShareLinkPreviewMenuItem";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { album } from "../fixtures/album";
 import { artist } from "../fixtures/artist";
 import { playlist } from "../fixtures/playlist";
+import { queueItem } from "../fixtures/queueItem";
+import { radio } from "../fixtures/radio";
+import { streamDetails } from "../fixtures/streamDetails";
 import { track } from "../fixtures/track";
 
 const { authManagerMock, eventbusMock, itemIsAvailableMock, storeMock } =
@@ -67,5 +73,62 @@ describe("useShareLinkPreviewMenuItem", () => {
     itemIsAvailableMock.mockReturnValue(false);
     expect(useShareLinkPreviewMenuItem(item)).toBeUndefined();
     expect(itemIsAvailableMock).toHaveBeenCalledWith(item);
+  });
+});
+
+describe("useQueueItemShareMenuItem", () => {
+  const songUri = "external://track/musicbrainz_recordingid:0d194d1d";
+  const station = (uri: string | null) =>
+    queueItem({
+      media_item: radio({ uri: "kexp://radio/kexp" }),
+      streamdetails: streamDetails({
+        stream_metadata: {
+          title: "It's Too Late",
+          artist: "The Isley Brothers",
+          album: null,
+          image_url: null,
+          duration: null,
+          uri,
+        },
+      }),
+    });
+
+  it("shares the song a station names rather than the station", () => {
+    const menuItem = useQueueItemShareMenuItem(station(songUri));
+
+    menuItem?.action?.();
+
+    expect(eventbusMock.emit).toHaveBeenCalledWith("shareLinkPreview", {
+      uri: songUri,
+    });
+  });
+
+  it("offers no share for a web page a stream names", () => {
+    expect(
+      useQueueItemShareMenuItem(
+        station("https://www.shazam.com/track/20066955/whats-going-on"),
+      ),
+    ).toBeUndefined();
+  });
+
+  it("offers no share for a station that names no song", () => {
+    expect(useQueueItemShareMenuItem(station(null))).toBeUndefined();
+    expect(
+      useQueueItemShareMenuItem(station("kexp://radio/kexp")),
+    ).toBeUndefined();
+  });
+
+  it("shares the queued track when its stream names no song", () => {
+    const uri = "library://track/1";
+    useQueueItemShareMenuItem(
+      queueItem({ media_item: track({ uri }) }),
+    )?.action?.();
+
+    expect(eventbusMock.emit).toHaveBeenCalledWith("shareLinkPreview", { uri });
+  });
+
+  it("requires the share plugin to share a station's song", () => {
+    storeMock.enabledPlugins.clear();
+    expect(useQueueItemShareMenuItem(station(songUri))).toBeUndefined();
   });
 });
